@@ -19,3 +19,7 @@
 
 - Choose a variety of different difficulties and game modes, like party play or compete against Clover or our other pigs. Make some bets with your friends, figure out your fantasy football draft order -> use Pig as your new quick "Coin Flip".
 
+## Built as a team project for CSE 352 @ Stony Brook University with Abrar Alam
+### Checkout his github! https://github.com/raiyan-xy
+
+
