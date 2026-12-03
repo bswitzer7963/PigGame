@@ -115,7 +115,7 @@ class GameNode:
 
         return child, True
 
-    def rollout(self, hold_top=20):
+    def rollout(self, hold_top=26):
         state = self.state
         while state.is_won() is None:
             if "roll" in state.action_options() and state.cur_tot < hold_top:
@@ -126,7 +126,7 @@ class GameNode:
         return state.is_won()
 
 
-def sim(root, hold_top=20):
+def sim(root, hold_top=26):
     node = root
     while node.state.is_won() is None:
         node, is_child = node.do_action(node.pick_action())

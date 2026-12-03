@@ -205,7 +205,7 @@ input[type=text], select {
 /* ---------- heatmap ---------- */
 .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
 .mapcard h3 { font-size: 24px; }
-.mapcard .sub { font-size: 16px; color: var(--ink-soft); margin: 4px 0 12px; min-height: 2.9em; }
+.mapcard .sub { font-size: 16px; color: var(--ink-soft); margin: 4px 0 12px; min-height: 4.4em; }
 .plot { display: grid; grid-template-columns: 26px 1fr; grid-template-rows: 1fr auto auto; gap: 4px 6px; }
 .plot canvas { width: 100%; aspect-ratio: 1; display: block; border: 3px solid var(--ink); background: #fffaf0; cursor: crosshair; grid-column: 2; grid-row: 1; }
 .plot .ylab { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-size: 16px; grid-column: 1; grid-row: 1; }
@@ -220,7 +220,39 @@ input[type=text], select {
 }
 .takeaway { font-size: 20px; max-width: 48em; margin: 0 0 16px; }
 
+
+/* ---------- presentation ---------- */
+main.wide { max-width: 1480px; }
+.deck .slide { min-height: calc(100vh - 150px); padding-bottom: 70px; }
+.st { color: var(--trim); font-size: clamp(34px, 4vw, 54px); text-shadow: 0 3px 0 var(--barn-deep); margin: 0 0 20px; }
+.byline { text-align: center; color: var(--trim); font-size: clamp(20px, 2.4vw, 30px); margin-top: 26px; }
+.twocol, .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+.twocol > .panel, .cards > .panel { margin-top: 0; }
+.big { font-size: clamp(20px, 1.9vw, 28px); line-height: 1.4; margin: 0 0 12px; }
+ul.big, ol.big { padding-left: 1.2em; }
+ul.big li, ol.big li { margin: 10px 0; }
+.eq { font-size: clamp(24px, 2.4vw, 34px); font-weight: 700; text-align: center; border: 3px solid var(--ink); background: #fffaf0; padding: 12px; margin: 16px 0; }
+.deckbar { position: sticky; bottom: 8px; display: flex; gap: 12px; align-items: center; justify-content: center; padding-top: 14px; flex-wrap: wrap; }
+.dots { display: flex; gap: 10px; }
+.dot { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--trim); background: transparent; cursor: pointer; padding: 0; }
+.dot[aria-current="true"] { background: var(--hay); border-color: var(--hay); }
+.sliderrow { display: grid; grid-template-columns: 200px 1fr; gap: 12px; align-items: center; margin: 8px 0; font-size: 19px; }
+.sliderrow input[type=range] { width: 100%; accent-color: var(--barn); }
+.cards h3 { font-size: 26px; margin-bottom: 8px; }
+table.facts { width: 100%; border-collapse: collapse; font-size: clamp(18px, 1.7vw, 26px); }
+table.facts th, table.facts td { text-align: left; padding: 10px 12px; border-bottom: 2px solid var(--plank-line); }
+.hchart { width: 100%; height: auto; display: block; border: 3px solid var(--ink); background: #fffaf0; cursor: crosshair; }
+.deck .plot { max-width: 37vh; margin: 0 auto; }
+.deck .takeaway { display: none; }
+.deck .panel h3 { margin-bottom: 10px; }
+.deck .mapcard .sub { min-height: 3.6em; }
+.deck .maps { align-items: start; }
+.mini { margin-top: 12px; }
+.qrbox { width: min(320px, 60vw); margin: 10px auto 0; background: #fff; border: 4px solid var(--ink); }
+.qrbox svg { display: block; width: 100%; height: auto; }
+
 @media (max-width: 860px) {
+  .twocol, .cards { grid-template-columns: 1fr; }
   .table, .maps, .signs { grid-template-columns: 1fr; }
   .lobbygrid { grid-template-columns: 1fr; gap: 22px; }
   .qrslot { max-width: 300px; margin: 0 auto; }
@@ -2576,6 +2608,8 @@ function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
 /* ================= home ================= */
 function showHome() {
   stopPolling();
+  presenting = false;
+  app.classList.remove("wide");
   session = null;
   app.innerHTML = `
     <div class="door">
@@ -2588,7 +2622,7 @@ function showHome() {
       <button class="sign" data-mode="watch"><strong>Watch the AIs play</strong><span>Sit back and see what the tree search decides.</span></button>
       <button class="sign map" data-mode="map"><strong>Strategy map</strong><span>When to hold, for every score, at a glance.</span></button>
     </div>
-    <p class="joinline">Joining a party from your phone? <button id="joinlink">Enter the game code</button></p>
+    <p class="joinline">Joining a party from your phone? <button id="joinlink">Enter the game code</button> &nbsp;·&nbsp; Presenting? <button id="presentlink">Open the slides</button></p>
     <div class="panel rules">
       <h3>How to play</h3>
       <ul>
@@ -2602,6 +2636,7 @@ function showHome() {
     if (button.dataset.mode === "map") showMap(100); else showSetup(button.dataset.mode);
   });
   document.getElementById("joinlink").onclick = () => showJoin("");
+  document.getElementById("presentlink").onclick = () => showPresent(0);
 }
 
 /* ================= setup ================= */
@@ -2741,7 +2776,7 @@ function showLobby(game) {
       <p class="note" id="lobbynote" style="margin:0 auto 16px"></p>
       <button class="btn go" id="startgame" disabled>Start the game</button>
     </div>`;
-  document.getElementById("back").onclick = () => showSetup("party");
+  document.getElementById("back").onclick = () => presenting ? showPresent(slideAt) : showSetup("party");
   const qrbtn = document.getElementById("qrbtn");
   if (qrbtn) {
     // click to fill the screen for a projector; click anywhere, or press Escape, to put it back
@@ -2843,8 +2878,8 @@ function showGame(game) {
       </div>
     </div>`;
 
-  document.getElementById("back").onclick = showHome;
-  document.getElementById("home2").onclick = showHome;
+  document.getElementById("back").onclick = () => presenting ? showPresent(slideAt) : showHome();
+  document.getElementById("home2").onclick = () => presenting ? showPresent(slideAt) : showHome();
   document.getElementById("again").onclick = () => api("/api/rematch", { id: session.id }).then(updateGame).catch(() => {});
   document.getElementById("roll").onclick = () => act("roll");
   document.getElementById("hold").onclick = () => act("hold");
@@ -2987,10 +3022,8 @@ function rampColor(t) {
 }
 const NEVER = "#3f4a52";       // "keep rolling until you win" gets its own neutral colour
 
-async function showMap(target) {
-  stopPolling();
-  app.innerHTML = `
-    <div class="topbar"><button class="back" id="back">Back</button><h2>Strategy map</h2></div>
+function mapMarkup(target) {
+  return `
     <div class="panel">
       <p class="takeaway" id="takeaway">Loading the map.</p>
       <div class="field" style="margin-bottom:6px"><span class="label">Game played to</span>
@@ -3007,13 +3040,23 @@ async function showMap(target) {
         <p class="sub" id="subexact">Worked out by solving the game directly, with no simulation.</p>
         <div class="plot"><span class="ylab">Your score</span><canvas id="cexact" width="600" height="600"></canvas>
           <div class="ticks"><span>0</span><span>${target / 2}</span><span>${target}</span></div><span class="xlab">Opponent's score</span></div></div>
-      <div class="panel mapcard" style="margin-top:0"><h3>What the tree search learned</h3>
+      <div class="panel mapcard" style="margin-top:0;position:relative"><h3>What the tree search learned</h3>
+        <button class="choice" id="replay" hidden style="position:absolute;top:18px;right:20px;padding:6px 14px;min-height:0;font-size:17px">Replay</button>
         <p class="sub" id="submcts"></p>
         <div class="plot"><span class="ylab">Your score</span><canvas id="cmcts" width="600" height="600"></canvas>
           <div class="ticks"><span>0</span><span>${target / 2}</span><span>${target}</span></div><span class="xlab">Opponent's score</span></div></div>
     </div>`;
+}
+
+async function showMap(target) {
+  stopPolling();
+  app.innerHTML = `<div class="topbar"><button class="back" id="back">Back</button><h2>Strategy map</h2></div>` + mapMarkup(target);
   document.getElementById("back").onclick = showHome;
-  app.querySelectorAll("[data-target]").forEach(b => b.onclick = () => showMap(+b.dataset.target));
+  initMap(target, showMap);
+}
+
+async function initMap(target, onTarget) {
+  app.querySelectorAll("[data-target]").forEach(b => b.onclick = () => onTarget(+b.dataset.target));
 
   let data;
   try { data = await api("/api/heatmap?target=" + target); }
@@ -3041,10 +3084,49 @@ async function showMap(target) {
     : "No exact solution has been saved yet. Run solve_exact.py to create it.";
 
   drawMap("cexact", data.exact, target, lo, hi);
-  drawMap("cmcts", data.mcts, target, lo, hi);
-  document.getElementById("submcts").textContent = data.mcts
-    ? `Built by pig.py: ${data.mcts.sims.toLocaleString()} simulated games per decision, sampled every ${data.mcts.step} points. Patchiness is the search's own noise.`
-    : "Not built yet for this target. Run build_heatmap.py to create it.";
+  playForming(data, target, lo, hi);
+}
+
+// The tree-search map is shown forming: the same search re-run with more and more simulated
+// games per decision. The last stage stays on screen and keeps the hover tooltip.
+let formingRun = 0;
+function gapText(data, grid, step) {
+  if (!data.exact) return "";
+  const exact = data.exact.grid;
+  let sum = 0, n = 0;
+  grid.forEach((row, i) => row.forEach((v, j) => { sum += Math.abs(v - exact[i * step][j * step]); n++; }));
+  return ` On average ${(sum / n).toFixed(1)} points from the exact answer.`;
+}
+function playForming(data, target, lo, hi) {
+  const run = ++formingRun, sub = document.getElementById("submcts"), replay = document.getElementById("replay");
+  const f = data.frames;
+  if (!f) {
+    drawMap("cmcts", data.mcts, target, lo, hi);
+    sub.textContent = data.mcts
+      ? `Built by pig.py: ${data.mcts.sims.toLocaleString()} simulated games per decision, sampled every ${data.mcts.step} points. Patchiness is the search's own noise.`
+      : "Not built yet for this target. Run build_heatmap.py to create it.";
+    return;
+  }
+  const stages = Object.keys(f.stages).map(Number).sort((a, b) => a - b);
+  const frame = s => ({ grid: f.stages[s], step: f.step, sims: s });
+  const finish = () => {
+    const last = stages[stages.length - 1];
+    drawMap("cmcts", frame(last), target, lo, hi);
+    sub.textContent = `${last.toLocaleString()} simulated games per decision, sampled every ${f.step} points. Hover for the hold point.` + gapText(data, f.stages[last], f.step);
+    replay.hidden = false;
+  };
+  replay.hidden = true;
+  replay.onclick = () => playForming(data, target, lo, hi);
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return finish();
+  let k = 0;
+  const step = () => {
+    if (run !== formingRun || !document.getElementById("cmcts")) return;
+    const s = stages[k];
+    drawMap("cmcts", frame(s), target, lo, hi);
+    sub.textContent = `Learning: ${s.toLocaleString()} simulated games per decision.` + gapText(data, f.stages[s], f.step);
+    if (++k < stages.length) setTimeout(step, 800); else setTimeout(() => { if (run === formingRun) finish(); }, 1000);
+  };
+  step();
 }
 
 function drawMap(id, d, target, lo, hi) {
@@ -3081,11 +3163,421 @@ function drawMap(id, d, target, lo, hi) {
   canvas.onmouseleave = () => { tip.hidden = true; };
 }
 
+/* ================= presentation ================= */
+// Slides that live inside the app, so the demos (the game, the AI's thinking, the map) run in the slide itself.
+// Arrow keys or the buttons move between slides. Back inside a game returns to the slide it was opened from.
+const rolloutAt = () => info.rollout_hold_at || 26;
+let presenting = false, slideAt = 0, mapSlideTarget = 100, labTimers = [];
+
+const SLIDES = [
+  { html: () => `
+      <div class="door"><h1>Pig</h1><p>Can a computer learn when to stop rolling?</p></div>
+      <p class="byline">Braden Switzer and Abrar Alam · CSE 352</p>` },
+  { html: slideRules, init: initRules },
+  { html: slidePlay, init: initPlay },
+  { html: slideThink, init: initThink },
+  { html: slideExact, init: initExact },
+  { html: slideHold, init: initHold },
+  { html: slideMap, init: initMapSlide },
+  { html: slideLearned, init: initLearned },
+  { html: slideEnd, init: initEnd },
+];
+
+function showPresent(i) {
+  stopPolling();
+  labTimers.forEach(clearTimeout); labTimers = [];
+  formingRun++;                                           // stops a map animation from the slide we are leaving
+  presenting = true;
+  app.classList.add("wide");
+  slideAt = Math.max(0, Math.min(SLIDES.length - 1, i));
+  const slide = SLIDES[slideAt];
+  app.innerHTML = `<div class="deck">
+    <div class="slide" id="slide">${slide.html()}</div>
+    <div class="deckbar">
+      <button class="back" id="dprev" aria-label="Previous slide">←</button>
+      <span class="dots">${SLIDES.map((_, k) =>
+        `<button class="dot" data-k="${k}" aria-label="Slide ${k + 1}" aria-current="${k === slideAt}"></button>`).join("")}</span>
+      <button class="back" id="dnext" aria-label="Next slide">→</button>
+      <button class="back" id="dexit">Exit</button>
+    </div></div>`;
+  document.getElementById("dprev").onclick = () => showPresent(slideAt - 1);
+  document.getElementById("dnext").onclick = () => showPresent(slideAt + 1);
+  document.getElementById("dexit").onclick = showHome;
+  app.querySelectorAll(".dot").forEach(d => d.onclick = () => showPresent(+d.dataset.k));
+  try { history.replaceState(null, "", "#slide" + (slideAt + 1)); } catch (e) {}
+  window.scrollTo(0, 0);
+  if (slide.init) slide.init(document.getElementById("slide"));
+}
+
+document.addEventListener("keydown", e => {
+  if (!presenting || !document.getElementById("slide")) return;
+  if (e.target.matches("input[type=text], select")) return;
+  if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); showPresent(slideAt + 1); }
+  else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); showPresent(slideAt - 1); }
+  else if (e.key === "f" || e.key === "F") {
+    if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
+  }
+});
+
+/* ---- slide: the game ---- */
+function slideRules() {
+  return `<h2 class="st">The game</h2>
+    <div class="twocol">
+      <div class="panel">
+        <ul class="big">
+          <li>Roll the die as many times as you like. Each roll adds to your turn total.</li>
+          <li>Hold to bank the turn total and pass the die.</li>
+          <li>Roll a 1 and the turn total is lost.</li>
+          <li>First to the target score wins.</li>
+        </ul>
+        <p class="big"><b>Every turn comes down to one choice: roll again, or hold?</b></p>
+      </div>
+      <div class="panel stage">
+        <div class="turnname">Try it: race to 30</div>
+        <div class="status" id="trystatus">Roll to start.</div>
+        <div class="dicerow">
+          <div class="die" id="die" role="img" aria-label="No roll yet">${"<i></i>".repeat(9)}</div>
+          <div class="pot"><div class="big" id="trypot" style="font-size:64px;font-weight:700;line-height:1;margin:0">0</div><div class="lbl">this turn</div>
+            <div class="lbl" style="margin-top:8px">banked <b id="trybank">0</b></div></div>
+        </div>
+        <div class="actions"><button class="btn go" id="tryroll">Roll</button><button class="btn" id="tryhold" disabled>Hold</button></div>
+      </div>
+    </div>`;
+}
+function initRules() {
+  let banked = 0, turn = 0, turns = 0;
+  const say = t => { document.getElementById("trystatus").textContent = t; };
+  const paint = () => {
+    document.getElementById("trypot").textContent = turn;
+    document.getElementById("trybank").textContent = banked;
+    document.getElementById("tryhold").disabled = turn === 0;
+  };
+  document.getElementById("tryroll").onclick = () => {
+    const rolled = 1 + Math.floor(Math.random() * 6);
+    if (rolled === 1) {
+      say(turn ? `Rolled a 1. The ${turn} from this turn is gone.` : "Rolled a 1.");
+      turn = 0; turns++; drawDie(1, true, true);
+    } else {
+      turn += rolled; drawDie(rolled, false, true); say(`Rolled a ${rolled}.`);
+    }
+    paint();
+  };
+  document.getElementById("tryhold").onclick = () => {
+    banked += turn; turns++;
+    say(`Banked ${turn}.`);
+    turn = 0;
+    if (banked >= 30) { say(`You reached ${banked} in ${turns} turns. Roll to play again.`); banked = 0; turns = 0; }
+    paint();
+  };
+}
+
+/* ---- slide: play it ---- */
+function slidePlay() {
+  const choice = (id, items, active) => `<div class="choices" id="${id}">${items.map(([v, label]) =>
+    `<button class="choice" data-v="${v}" aria-pressed="${v === active}">${label}</button>`).join("")}</div>`;
+  return `<h2 class="st">Play it</h2>
+    <div class="twocol">
+      <div class="panel">
+        <h3 style="font-size:28px">A party table for the room</h3>
+        <p class="big">Everyone joins from their phone: scan the code, enter a name, play.</p>
+        <div class="field"><span class="label">Play to</span>${choice("ptarget", [["30", "30 points"], ["50", "50 points"], ["100", "100 points"]], "30")}</div>
+        <div class="field"><span class="label">AI at the table</span>${choice("pai", [["none", "None"], ["medium", "Medium AI"], ["hard", "Hard AI"]], "none")}</div>
+        <button class="btn go" id="openparty">Open the table</button>
+        <p class="note" id="playnote"></p>
+      </div>
+      <div class="panel">
+        <h3 style="font-size:28px">Or watch two AIs</h3>
+        <p class="big">An easy AI that plays ${info.levels.easy} imagined games per move against a hard one that plays ${info.levels.hard.toLocaleString()}. The bars show what each is thinking.</p>
+        <button class="btn" id="openwatch">Watch them play</button>
+      </div>
+    </div>`;
+}
+function initPlay() {
+  const picked = id => document.querySelector(`#${id} [aria-pressed="true"]`).dataset.v;
+  ["ptarget", "pai"].forEach(id => document.querySelectorAll(`#${id} .choice`).forEach(b => b.onclick = () => {
+    document.querySelectorAll(`#${id} .choice`).forEach(x => x.setAttribute("aria-pressed", x === b));
+  }));
+  const open = async (body, button) => {
+    button.disabled = true;
+    try {
+      const game = await api("/api/new", body);
+      session = { id: game.id, token: null, seat: null, host: true };
+      if (game.phones) showLobby(game); else showGame(game);
+    } catch (e) { document.getElementById("playnote").textContent = e.message; button.disabled = false; }
+  };
+  document.getElementById("openparty").onclick = e => {
+    const ai = picked("pai");
+    open({ mode: "party", target: +picked("ptarget"), phones: true,
+           seats: ai === "none" ? [] : [{ name: "Clover", kind: "ai", level: ai }] }, e.target);
+  };
+  document.getElementById("openwatch").onclick = e => open({ mode: "watch", target: 30, phones: false, seats: [
+    { name: "Clover", kind: "ai", level: "hard" }, { name: "Biscuit", kind: "ai", level: "easy" }] }, e.target);
+}
+
+/* ---- slide: how the AI decides, with a live decision ---- */
+function slideThink() {
+  const bar = (id, name) => `<div class="bar" id="${id}"><span class="name">${name}</span><div class="slot"><div class="fill"></div></div><span class="nums"></span></div>`;
+  return `<h2 class="st">How the AI decides</h2>
+    <div class="twocol">
+      <div class="panel">
+        <ol class="big">
+          <li>Pick a move to try: roll or hold.</li>
+          <li>Play the rest of that game out with real dice.</li>
+          <li>Note who won, and credit the move.</li>
+          <li>Repeat thousands of times, trying promising moves more often. Choose the move it tried most.</li>
+        </ol>
+      </div>
+      <div class="panel" id="lab">
+        <div class="choices" id="labtarget">${[30, 50, 100].map(t => `<button class="choice" data-v="${t}" aria-pressed="${t === 100}">${t} points</button>`).join("")}</div>
+        <div class="sliderrow"><label for="sme">Your score <b id="vme"></b></label><input type="range" id="sme" min="0"></div>
+        <div class="sliderrow"><label for="sopp">Opponent's score <b id="vopp"></b></label><input type="range" id="sopp" min="0"></div>
+        <div class="sliderrow"><label for="stot">Turn total <b id="vtot"></b></label><input type="range" id="stot" min="1"></div>
+        <div class="choices mini" id="labpreset">
+          <button class="choice" data-p="0,0,24">Opening turn</button>
+          <button class="choice" data-p="20,80,15">Far behind</button>
+          <button class="choice" data-p="85,40,6">Nearly there</button></div>
+        <div class="choices mini" id="lablevel">${["easy", "medium", "hard"].map(l =>
+          `<button class="choice" data-v="${l}" aria-pressed="${l === "hard"}">${LEVEL_LABEL[l]}: ${info.levels[l].toLocaleString()} games</button>`).join("")}</div>
+        <p style="margin:14px 0 6px"><button class="btn go" id="labrun">Run the AI</button></p>
+        <div class="think" style="margin-top:6px">${bar("lroll", "Roll")}${bar("lhold", "Hold")}</div>
+        <p class="status" id="labresult" aria-live="polite"></p>
+      </div>
+    </div>`;
+}
+function initThink() {
+  const lab = { target: 100, me: 0, opp: 0, tot: 24, level: "hard" };
+  const $ = id => document.getElementById(id);
+  const sync = () => {
+    lab.me = Math.min(lab.me, lab.target - 2);
+    lab.opp = Math.min(lab.opp, lab.target - 1);
+    lab.tot = Math.max(1, Math.min(lab.tot, lab.target - lab.me - 1));
+    $("sme").max = lab.target - 2; $("sopp").max = lab.target - 1; $("stot").max = Math.max(1, lab.target - lab.me - 1);
+    $("sme").value = lab.me; $("sopp").value = lab.opp; $("stot").value = lab.tot;
+    $("vme").textContent = lab.me; $("vopp").textContent = lab.opp; $("vtot").textContent = lab.tot;
+  };
+  const clear = () => {
+    labTimers.forEach(clearTimeout); labTimers = [];
+    ["lroll", "lhold"].forEach(id => { const b = $(id); b.classList.remove("picked"); b.querySelector(".fill").style.width = "0"; b.querySelector(".nums").textContent = ""; });
+    $("labresult").textContent = "";
+  };
+  $("labtarget").querySelectorAll(".choice").forEach(b => b.onclick = () => {
+    lab.target = +b.dataset.v;
+    $("labtarget").querySelectorAll(".choice").forEach(x => x.setAttribute("aria-pressed", x === b));
+    sync(); clear();
+  });
+  $("lablevel").querySelectorAll(".choice").forEach(b => b.onclick = () => {
+    lab.level = b.dataset.v;
+    $("lablevel").querySelectorAll(".choice").forEach(x => x.setAttribute("aria-pressed", x === b));
+  });
+  [["sme", "me"], ["sopp", "opp"], ["stot", "tot"]].forEach(([id, key]) => $(id).oninput = () => { lab[key] = +$(id).value; sync(); clear(); });
+  $("labpreset").querySelectorAll(".choice").forEach(b => b.onclick = () => {
+    [lab.me, lab.opp, lab.tot] = b.dataset.p.split(",").map(Number); sync(); clear();
+  });
+  const setBar = (id, stats, total, picked) => {
+    const b = $(id);
+    b.querySelector(".fill").style.width = (total ? stats.visits / total * 100 : 0) + "%";
+    b.classList.toggle("picked", !!picked);
+    b.querySelector(".nums").textContent = stats.visits ? `wins ${Math.round(stats.wins / stats.visits * 100)}% of ${stats.visits.toLocaleString()} tries` : "";
+  };
+  $("labrun").onclick = async () => {
+    clear();
+    $("labrun").disabled = true;
+    let r;
+    try { r = await api("/api/think", { target: lab.target, my_score: lab.me, their_score: lab.opp, turn_total: lab.tot, level: lab.level }); }
+    catch (e) { $("labresult").textContent = e.message; $("labrun").disabled = false; return; }
+    r.series.forEach((s, k) => labTimers.push(setTimeout(() => {
+      const total = s.roll.visits + s.hold.visits;
+      setBar("lroll", s.roll, total, false); setBar("lhold", s.hold, total, false);
+    }, k * 90)));
+    labTimers.push(setTimeout(() => {
+      const last = r.series[r.series.length - 1], total = last.roll.visits + last.hold.visits;
+      setBar("lroll", last.roll, total, r.choice === "roll"); setBar("lhold", last.hold, total, r.choice === "hold");
+      let text = `The AI chooses to ${r.choice}.`;
+      if (r.exact_choice) {
+        const rule = r.exact_hold_at ? `hold once the turn total reaches ${r.exact_hold_at}` : "never hold, roll until you win";
+        text += ` The exact answer says ${rule}, so ${r.exact_choice}. ` + (r.exact_choice === r.choice ? "They agree." : "They differ.");
+      }
+      $("labresult").textContent = text;
+      $("labrun").disabled = false;
+    }, r.series.length * 90 + 150));
+  };
+  sync();
+}
+
+/* ---- slide: the exact answer ---- */
+function slideExact() {
+  return `<h2 class="st">An answer key</h2>
+    <div class="twocol">
+      <div class="panel">
+        <p class="big">Pig is small enough to solve exactly. For every pair of scores and every turn total, the computer works out the true chance of winning if you roll, and if you hold, and keeps the better one.</p>
+        <p class="eq">win chance = the larger of (hold, roll)</p>
+        <p class="big">Start at the end of the game and work backward, and every position has a best move. No sampling and no luck.</p>
+      </div>
+      <div class="panel">
+        <h3 style="font-size:28px;margin-bottom:10px">What perfect play says</h3>
+        <table class="facts"><thead><tr><th>Game to</th><th>Opening turn</th><th>First player wins</th></tr></thead>
+          <tbody id="exactrows"><tr><td colspan="3">Loading.</td></tr></tbody></table>
+      </div>
+    </div>`;
+}
+async function initExact() {
+  try {
+    const all = await Promise.all([30, 50, 100].map(t => api("/api/heatmap?target=" + t)));
+    const tbody = document.getElementById("exactrows");
+    if (!tbody) return;
+    tbody.innerHTML = all.map(d => {
+      const open = d.exact ? d.exact.grid[0][0] : null;
+      const text = open === null ? "Not built" : open >= d.target ? "Never hold" : `Hold at ${open}`;
+      const first = d.exact && d.exact.first_player_wins ? (d.exact.first_player_wins * 100).toFixed(1) + "%" : "";
+      return `<tr><td>${d.target} points</td><td>${text}</td><td>${first}</td></tr>`;
+    }).join("");
+  } catch (e) { const tb = document.getElementById("exactrows"); if (tb) tb.innerHTML = `<tr><td colspan="3">${esc(e.message)}</td></tr>`; }
+}
+
+/* ---- slide: hold at N ---- */
+function slideHold() {
+  return `<h2 class="st">The simplest strategy: hold at N</h2>
+    <div class="panel">
+      <div class="choices" id="htarget" style="margin-bottom:14px">${[30, 50, 100].map(t =>
+        `<button class="choice" data-v="${t}" aria-pressed="${t === 100}">${t} points</button>`).join("")}</div>
+      <canvas class="hchart" id="hchart" width="1100" height="340"></canvas>
+      <p class="big" id="hnote" style="margin:14px 0 0;font-size:clamp(18px,1.6vw,24px)"></p>
+    </div>`;
+}
+async function initHold() {
+  let data;
+  try { data = await api("/api/holdresults"); }
+  catch (e) { document.getElementById("hnote").textContent = e.message; return; }
+  const canvas = document.getElementById("hchart");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const tip = document.getElementById("tip");
+  let target = 100, series = [], geo = null;
+  const draw = () => {
+    const res = data.results[target];
+    series = Object.keys(res).map(Number).sort((a, b) => a - b).map(n => [n, res[n]]);
+    const lo = series[0][0], hi = series[series.length - 1][0];
+    const ys = series.map(p => p[1]);
+    const ymin = Math.floor(Math.min(...ys) / 5) * 5, ymax = Math.ceil(Math.max(...ys) / 5) * 5;
+    const L = 74, R = 24, T = 26, B = 62, W = canvas.width - L - R, H = canvas.height - T - B;
+    const X = n => L + (n - lo) / (hi - lo) * W, Y = v => T + (1 - (v - ymin) / (ymax - ymin)) * H;
+    geo = { X, Y, lo, hi, L, W };
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = "20px Georgia"; ctx.textAlign = "right"; ctx.fillStyle = "#5d4a3a"; ctx.strokeStyle = "#d3c4a6"; ctx.lineWidth = 2;
+    for (let v = ymin; v <= ymax; v += 5) { ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(L + W, Y(v)); ctx.stroke(); ctx.fillText(v + "%", L - 10, Y(v) + 7); }
+    ctx.textAlign = "center";
+    for (let n = Math.ceil(lo / 5) * 5; n <= hi; n += 5) ctx.fillText(n, X(n), T + H + 28);
+    ctx.fillStyle = "#2e2118"; ctx.fillText("Hold once the turn total reaches", L + W / 2, canvas.height - 8);
+    ctx.save(); ctx.translate(18, T + H / 2); ctx.rotate(-Math.PI / 2); ctx.fillText("Average win rate", 0, 0); ctx.restore();
+    ctx.strokeStyle = "#2e2118"; ctx.lineWidth = 3; ctx.beginPath();
+    series.forEach(([n, v], i) => i ? ctx.lineTo(X(n), Y(v)) : ctx.moveTo(X(n), Y(v))); ctx.stroke();
+    if (rolloutAt() >= lo && rolloutAt() <= hi) {            // the rule the tree search uses to play games out
+      ctx.setLineDash([8, 6]); ctx.strokeStyle = "#8c2b22"; ctx.lineWidth = 2; ctx.beginPath();
+      ctx.moveTo(X(rolloutAt()), T); ctx.lineTo(X(rolloutAt()), T + H); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "#8c2b22"; ctx.textAlign = "left";
+      ctx.fillText("the AI's playout rule: " + rolloutAt(), X(rolloutAt()) + 8, T + 18);
+    }
+    const best = series.reduce((a, b) => b[1] > a[1] ? b : a);
+    ctx.fillStyle = "#e2ad3f"; ctx.strokeStyle = "#2e2118"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(X(best[0]), Y(best[1]), 10, 0, 7); ctx.fill(); ctx.stroke();
+    const never = best[0] === hi && target <= 50;
+    document.getElementById("hnote").textContent =
+      (never ? `At ${target} points the best plan is to never hold early: ${best[1]}% against the field. ` : `The best simple rule is to hold at ${best[0]}: ${best[1]}% against the field. `)
+      + `Each point is an average over ${data.games_per_pair.toLocaleString()}-game matches against every other hold rule.`;
+  };
+  document.querySelectorAll("#htarget .choice").forEach(b => b.onclick = () => {
+    target = +b.dataset.v;
+    document.querySelectorAll("#htarget .choice").forEach(x => x.setAttribute("aria-pressed", x === b));
+    draw();
+  });
+  canvas.onmousemove = e => {
+    const box = canvas.getBoundingClientRect();
+    const x = (e.clientX - box.left) / box.width * canvas.width;
+    const n = Math.round(geo.lo + (x - geo.L) / geo.W * (geo.hi - geo.lo));
+    const p = series.find(q => q[0] === n);
+    if (!p) { tip.hidden = true; return; }
+    tip.innerHTML = `Hold at <b>${p[0]}</b><br>${p[1]}% average win rate`;
+    tip.hidden = false;
+    tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 8, e.clientX + 14) + "px";
+    tip.style.top = (e.clientY + 16) + "px";
+  };
+  canvas.onmouseleave = () => { tip.hidden = true; };
+  draw();
+}
+
+/* ---- slide: the map forming ---- */
+function slideMap() {
+  return `<h2 class="st">What the tree search learned</h2>` + mapMarkup(mapSlideTarget);
+}
+function initMapSlide() {
+  initMap(mapSlideTarget, t => { mapSlideTarget = t; showPresent(slideAt); });
+}
+
+/* ---- slide: what we learned ---- */
+function slideLearned() {
+  return `<h2 class="st">What we found</h2>
+    <div class="cards">
+      <div class="panel"><h3>It gets close to perfect play</h3>
+        <p class="big" id="lgap">Measuring.</p></div>
+      <div class="panel"><h3>The best plan depends on the game</h3>
+        <p class="big" id="lopen">Measuring.</p></div>
+      <div class="panel"><h3>Where it falls short</h3>
+        <p class="big" id="lshort">Measuring.</p></div>
+      <div class="panel"><h3>And it is a game</h3>
+        <p class="big">Play alone, against AIs at three levels, or at a party table where everyone plays on their own phone.</p></div>
+    </div>`;
+}
+async function initLearned() {
+  try {
+    const all = await Promise.all([30, 50, 100].map(t => api("/api/heatmap?target=" + t)));
+    const gap = (d, s) => {
+      const e = d.exact.grid, st = d.frames.step; let sum = 0, n = 0;
+      d.frames.stages[s].forEach((row, i) => row.forEach((v, j) => { sum += Math.abs(v - e[i * st][j * st]); n++; }));
+      return sum / n;
+    };
+    const usable = all.filter(d => d.exact && d.frames);
+    const first = d => String(Math.min(...Object.keys(d.frames.stages).map(Number)));
+    const last = d => String(Math.max(...Object.keys(d.frames.stages).map(Number)));
+    const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+    set("lgap", usable.length
+      ? `Average distance from perfect play, in turn-total points, as it plays more imagined games per decision:<br>` +
+        usable.map(d => `<b>${d.target} points:</b> ${gap(d, first(d)).toFixed(1)} → ${gap(d, last(d)).toFixed(1)}`).join("<br>")
+      : "Run gif_build.py to measure this.");
+    set("lopen", all.filter(d => d.exact).map(d => {
+      const v = d.exact.grid[0][0];
+      return `<b>${d.target} points:</b> ${v >= d.target ? "never hold early" : "open by holding at " + v}`;
+    }).join("<br>"));
+    const hard = all.find(d => d.target === 100 && d.exact && d.frames);
+    set("lshort", hard
+      ? `At 100 points it still sits about ${gap(hard, last(hard)).toFixed(1)} points from perfect play, and more imagined games barely help. We tried changing the rule it uses to finish each imagined game, from hold at 20 to hold at ${rolloutAt()}: it helped at 30 points (1.2 to 0.5) but hardly at 100 (6.6 to 6.3). So that rule is not the main limit, and we have not yet found what is.`
+      : "");
+  } catch (e) { const el = document.getElementById("lgap"); if (el) el.textContent = e.message; }
+}
+
+/* ---- slide: thanks ---- */
+function slideEnd() {
+  return `<h2 class="st">Questions?</h2>
+    <div class="panel" style="text-align:center">
+      <p class="big">Try it yourself</p>
+      <div class="qrbox" id="endqr"></div>
+      <p class="addr" style="margin:14px 0 0">${esc(info.join_url)}</p>
+    </div>`;
+}
+function initEnd() {
+  try {
+    const qr = qrcode(0, "M"); qr.addData(info.join_url); qr.make();
+    document.getElementById("endqr").innerHTML = qr.createSvgTag({ cellSize: 8, margin: 24, scalable: true, title: "QR code for the Pig app" });
+  } catch (e) {}
+}
+
+
 /* ================= start ================= */
 (async function () {
   try { info = Object.assign(info, await api("/api/info")); } catch (e) {}
   const join = new URLSearchParams(location.search).get("join");
   if (join) return showJoin(join.toUpperCase());
+  const slideHash = location.hash.match(/^#slide(\d+)$/);
+  if (new URLSearchParams(location.search).has("present") || slideHash) return showPresent(slideHash ? +slideHash[1] - 1 : 0);
   try {
     const saved = JSON.parse(sessionStorage.getItem("pig-seat") || "null");
     if (saved) {

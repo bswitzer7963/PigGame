@@ -28,7 +28,8 @@ TARGETS = (30, 50, 100)
 LEVELS = {"easy": 60, "medium": 1000, "hard": 8000}          # simulations per decision
 SPEEDS = {"slow": 1.6, "normal": 0.8, "fast": 0.25, "turbo": 0.03}   # seconds per AI move
 THINK_TIME_LIMIT = 4.0                                       # seconds, cap on one AI decision
-ROLLOUT_HOLD_AT = 20
+ROLLOUT_HOLD_AT = 26                                        # the tree search plays out games by holding at this turn total
+THINK_SLOTS = threading.Semaphore(2)                         # at most two slide decisions computed at once
 
 MAX_GAMES = int(os.environ.get("PIG_MAX_GAMES", 30))        # most games kept at once
 IDLE_SECONDS = int(os.environ.get("PIG_IDLE_SECONDS", 900))  # a game nobody has touched for this long is removed
@@ -243,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
             port = self.server.server_address[1]
             self.send_json({"join_url": PUBLIC_URL or f"http://{lan_address()}:{port}",
                             "public": PUBLIC_URL is not None, "levels": LEVELS,
-                            "targets": TARGETS, "max_seats": MAX_SEATS})
+                            "targets": TARGETS, "max_seats": MAX_SEATS, "rollout_hold_at": ROLLOUT_HOLD_AT})
         elif url.path == "/api/state":
             game = GAMES.get(query.get("id", [""])[0])
             if game is None:
@@ -255,15 +256,62 @@ class Handler(BaseHTTPRequestHandler):
             target = query.get("target", ["100"])[0]
             if target not in [str(t) for t in TARGETS]:
                 return self.fail("Unknown target score.")
-            result = {"target": int(target), "exact": None, "mcts": None}
-            for kind in ("exact", "mcts"):
+            result = {"target": int(target), "exact": None, "mcts": None, "frames": None}
+            for kind in ("exact", "mcts", "frames"):
                 path = os.path.join(HERE, "data", f"{kind}_{target}.json")
                 if os.path.exists(path):
                     with open(path) as f:
                         result[kind] = json.load(f)
             self.send_json(result)
+        elif url.path == "/api/holdresults":
+            path = os.path.join(HERE, "data", "hold_results.json")
+            if not os.path.exists(path):
+                return self.fail("No tournament results saved yet. Run tournament.py first.", 404)
+            with open(path) as f:
+                self.send_json(json.load(f))
         else:
             self.fail("Not found.", 404)
+
+    def think_once(self, data):
+        # One AI decision for the slides: runs the same sim() as the game and reports how the
+        # roll and hold totals grow, next to what the exact solution says.
+        try:
+            target = int(data.get("target"))
+            mine, theirs = int(data.get("my_score")), int(data.get("their_score"))
+            total = int(data.get("turn_total"))
+        except (TypeError, ValueError):
+            return self.fail("Those numbers did not make sense.")
+        level = data.get("level") if data.get("level") in LEVELS else "medium"
+        if target not in TARGETS or not (0 <= mine < target and 0 <= theirs < target) or not (1 <= total < target - mine):
+            return self.fail("That position is not possible.")
+        if not THINK_SLOTS.acquire(blocking=False):
+            return self.fail("Busy thinking for someone else. Try again in a moment.", 503)
+        try:
+            root = GameNode(GameState([mine, theirs], 0, total, target))
+            sims, steps = LEVELS[level], 24
+            per = max(1, sims // steps)
+            series, started = [], time.time()
+            for _ in range(steps):
+                for _ in range(per):
+                    sim(root, ROLLOUT_HOLD_AT)
+                rv, rw = root.existing_vals("roll")
+                hv, hw = root.existing_vals("hold")
+                series.append({"roll": {"visits": rv, "wins": rw}, "hold": {"visits": hv, "wins": hw}})
+                if time.time() - started > 6:
+                    break
+        finally:
+            THINK_SLOTS.release()
+        choice = "hold" if series[-1]["hold"]["visits"] > series[-1]["roll"]["visits"] else "roll"
+        exact_at, exact_choice = None, None
+        path = os.path.join(HERE, "data", f"exact_{target}.json")
+        if os.path.exists(path):
+            with open(path) as f:
+                value = json.load(f)["grid"][mine][theirs]
+            never = value >= target - mine
+            exact_at = None if never else value
+            exact_choice = "roll" if never or total < value else "hold"
+        self.send_json({"series": series, "choice": choice, "sims": per * len(series),
+                        "exact_hold_at": exact_at, "exact_choice": exact_choice})
 
     def do_POST(self):
         url = urlparse(self.path)
@@ -279,6 +327,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.new_game(data)
         if url.path == "/api/join":
             return self.join(data)
+        if url.path == "/api/think":
+            return self.think_once(data)
 
         game = GAMES.get(str(data.get("id", "")))
         if game is None:
