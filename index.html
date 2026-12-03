@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pig</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%238c2b22'/%3E%3Crect x='10' y='10' width='44' height='44' rx='9' fill='%23f4eedf'/%3E%3Ccircle cx='22' cy='22' r='5' fill='%232e2118'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%232e2118'/%3E%3Ccircle cx='42' cy='42' r='5' fill='%232e2118'/%3E%3C/svg%3E">
 <style>
 :root {
   --barn: #8c2b22;
@@ -3276,6 +3275,7 @@ function initRules() {
 function slidePlay() {
   const choice = (id, items, active) => `<div class="choices" id="${id}">${items.map(([v, label]) =>
     `<button class="choice" data-v="${v}" aria-pressed="${v === active}">${label}</button>`).join("")}</div>`;
+  const levels = [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]];
   return `<h2 class="st">Play it</h2>
     <div class="twocol">
       <div class="panel">
@@ -3288,14 +3288,17 @@ function slidePlay() {
       </div>
       <div class="panel">
         <h3 style="font-size:28px">Or watch two AIs</h3>
-        <p class="big">An easy AI that plays ${info.levels.easy} imagined games per move against a hard one that plays ${info.levels.hard.toLocaleString()}. The bars show what each is thinking.</p>
+        <p class="big">Pick the game length and how hard each AI thinks. The bars show what each one is considering. Difficulty is how many imagined games it plays per move: easy ${info.levels.easy}, medium ${info.levels.medium.toLocaleString()}, hard ${info.levels.hard.toLocaleString()}.</p>
+        <div class="field"><span class="label">Play to</span>${choice("wtarget", [["30", "30 points"], ["50", "50 points"], ["100", "100 points"]], "30")}</div>
+        <div class="field"><span class="label">Clover</span>${choice("wai1", levels, "hard")}</div>
+        <div class="field"><span class="label">Biscuit</span>${choice("wai2", levels, "easy")}</div>
         <button class="btn" id="openwatch">Watch them play</button>
       </div>
     </div>`;
 }
 function initPlay() {
   const picked = id => document.querySelector(`#${id} [aria-pressed="true"]`).dataset.v;
-  ["ptarget", "pai"].forEach(id => document.querySelectorAll(`#${id} .choice`).forEach(b => b.onclick = () => {
+  ["ptarget", "pai", "wtarget", "wai1", "wai2"].forEach(id => document.querySelectorAll(`#${id} .choice`).forEach(b => b.onclick = () => {
     document.querySelectorAll(`#${id} .choice`).forEach(x => x.setAttribute("aria-pressed", x === b));
   }));
   const open = async (body, button) => {
@@ -3311,8 +3314,8 @@ function initPlay() {
     open({ mode: "party", target: +picked("ptarget"), phones: true,
            seats: ai === "none" ? [] : [{ name: "Clover", kind: "ai", level: ai }] }, e.target);
   };
-  document.getElementById("openwatch").onclick = e => open({ mode: "watch", target: 30, phones: false, seats: [
-    { name: "Clover", kind: "ai", level: "hard" }, { name: "Biscuit", kind: "ai", level: "easy" }] }, e.target);
+  document.getElementById("openwatch").onclick = e => open({ mode: "watch", target: +picked("wtarget"), phones: false, seats: [
+    { name: "Clover", kind: "ai", level: picked("wai1") }, { name: "Biscuit", kind: "ai", level: picked("wai2") }] }, e.target);
 }
 
 /* ---- slide: how the AI decides, with a live decision ---- */
